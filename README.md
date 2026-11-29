@@ -2,7 +2,7 @@
 
 # AutoPathingFTC
 
-**Click-to-path autonomous planner for FIRST Tech Challenge robots. Draw a path, export a ready-to-run Java OpMode.**
+**Click-to-path planner and TeleOp generator for FIRST Tech Challenge robots. Draw a path or set up your robot, export a ready-to-run Java OpMode.**
 
 ![Java](https://img.shields.io/badge/Java-FTC%20SDK%2012.0-ED8B00?logo=openjdk&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-Vanilla%20ES2020-F7DF1E?logo=javascript&logoColor=black)
@@ -40,6 +40,8 @@ Writing FTC autonomous routines by hand usually means guessing coordinates, reco
 2. **Preview:** Watch a simulated robot drive the path to catch mistakes before touching hardware.
 3. **Export:** Generate a complete, self-contained `LinearOpMode` and send it straight into your Android Studio `TeamCode` folder.
 
+It also generates a full **driver TeleOp** (mecanum drive, shooter flywheel with impact recovery, intake, one-tap auto-drive to shooting spots and back to the start, and a wall tap that removes odometry drift), set up from a clickable **3D robot model** where you assign every motor to a hub and port.
+
 **How it works under the hood:** The generated OpMode reads the robot's pose (X, Y, heading) and velocity from a **goBILDA Pinpoint** odometry computer on every loop. It rotates the field-frame error into the robot frame and runs three independent PID controllers (forward, strafe, turn). Their outputs are mixed into four mecanum wheel powers, which are then normalized. The D term uses Pinpoint's measured velocity, so the robot actively brakes into each target. Integral terms only build up within a few inches of the target and are clamped, which corrects the last fraction of an inch without windup.
 
 The control loop was tuned and verified on a physical competition robot (see [`teamcode/DirekAutoPath.java`](teamcode/DirekAutoPath.java)).
@@ -51,10 +53,15 @@ The control loop was tuned and verified on a physical competition robot (see [`t
 ## Key Features
 
 ### Planner
-- **Dual planning modes:**
+- **Four modes** (top mode bar):
   - **🗺️ Path Mode (`Dot 1 → 2 → 3 → 4`):** Plan a sequential multi-waypoint autonomous routine (`@Autonomous` or `@TeleOp`).
   - **🎮 4-Button Mode (`A / B / X / Y → Start`):** Assign each Gamepad 1 face button (`A`, `B`, `X`, `Y`) its own multi-dot route (`A1, A2, ...`) with optional **Auto-Return to Start `(0, 0, 0°)`**, per-button simulation (**▶ Test A/B/X/Y**), and `@TeleOp` export (`DirekFourButtonMacros.java`).
-- **Click-to-place waypoints** on a 96″ × 96″ workspace centered on the robot's start pose `(0, 0, 0°)`, with a drag-to-edit and numeric inspector.
+  - **🤖 3D Robot Config:** An orbitable 3D model of the robot (Control Hub, Expansion Hub, Pinpoint, mecanum wheels, shooter flywheel, intake roller). Click any of the 6 motors to set its hub, port, config name and direction (live 3D wiring), set the Pinpoint pod directions and **pod offsets**, preview spin tests, and export the **TeleOp** (`DirekTeleOp5.java`).
+  - **⚙️ Motor Tester:** Bench-test one motor on any hub/port with a 1-click gamepad preset and export a standalone tester OpMode.
+- **Arena presets:** a **144″ × 144″ season field replica** (tiles `A1`–`F6`, central structure, perimeter elements, loading zones), a 96″ × 96″ practice mat, or a custom size, plus a movable **start spot**, robot footprint and turn-sweep **collision check**, a ruler, and an auto score estimate.
+- **Shooting spots:** place any number of shoot spots (`S1`, `S2`, …) with an aim heading; the TeleOp drives to the nearest one.
+- **💾 Auto-save:** the arena, start spot, shooting spots, L2 speed and the whole robot config are remembered between launches (browser `localStorage`, also inside the macOS app).
+- **Click-to-place waypoints** with a drag-to-edit and numeric inspector.
 - **Grid point snapping** (1″, 3″, 6″, 12″ intervals) with visible snap pegs and a live target reticle.
 - **Magnetic straight-line lock:** When a dot is within 3″ of the previous dot, the next dot, or the origin, its X or Y locks to match so segments are perfectly horizontal or vertical. Hold <kbd>Shift</kbd> to force axis lock. **Align All Dots** snaps an existing path in one click.
 - **Per-waypoint behavior:**
@@ -71,6 +78,28 @@ The control loop was tuned and verified on a physical competition robot (see [`t
 - Field-to-robot frame rotation, so strafing and turning can happen at the same time.
 - Static-friction power floors per axis, so the robot doesn't stall a few inches short of a target.
 - **Live gamepad tuning** with no recompiling: flip the forward/strafe/turn direction signs, reset the origin, replay the path, or float the wheels so you can push the robot by hand.
+
+### Generated TeleOp (`DirekTeleOp5`)
+<p align="center"><img src="docs/media/robot-config-3d.png" alt="3D Robot Config: click motors to assign hub and port, then export the TeleOp" width="800"></p>
+
+| Gamepad 1 | Action |
+| :--- | :--- |
+| Sticks / hold <kbd>LB</kbd> | Mecanum drive / slow mode (deadband + gentle curve for fine control) |
+| Tap <kbd>L2</kbd> | Auto-drive to the **nearest shooting spot** and hold it (routes around the central structure) |
+| Tap <kbd>R3</kbd> | Auto-drive **back to the start spot** and hold it |
+| Tap <kbd>L3</kbd> | **Wall Fix:** robot flat against a field wall → snaps that X/Y and the heading to the wall (removes odometry drift); refuses if not near a wall |
+| <kbd>A</kbd> / <kbd>X</kbd> / hold <kbd>R2</kbd> | Shooter long / close preset / hold to spin |
+| <kbd>D-pad</kbd> | Shooter speed ±1 % / recovery `KP` ±0.25 |
+| <kbd>Y</kbd> / hold <kbd>B</kbd> | Intake on-off / spit |
+| <kbd>RB</kbd> / <kbd>Back</kbd> | Shooter PID ↔ open loop / re-zero at the start spot |
+
+- **Shooter:** `Base + Boost − Damp` speed recovery after each shot, with **battery-voltage compensation** so shots don't change as the battery drains.
+- **Faster loop:** hub bulk caching, Driver Hub redraw every 100 ms, live battery and loop-time readout, rumble when the shooter is up to speed or a spot is locked.
+- **Live HTML/ASCII field radar** on the Driver Hub with distance and aim gauges.
+- **Auto → TeleOp pose hand-off** through [`teamcode/PoseStorage.java`](teamcode/PoseStorage.java) (copy it into your `TeamCode` folder; the generated Auto and TeleOp both use it).
+
+### Odometry calibration (`DirekOdoCalibrate`)
+[`teamcode/DirekOdoCalibrate.java`](teamcode/DirekOdoCalibrate.java) measures the Pinpoint **pod offsets** for you: the robot spins slowly in place, works out where each pod is from how far it rolled, then spins again to verify (X/Y should stay still while turning). It also has a 10-turn **heading test** and a 96″ **push test** for the distance scale. Type the results into **3D Robot Config → ODO** and re-export.
 
 ### Native macOS App
 - A ~200-line Swift `WKWebView` wrapper with a JS↔native bridge.
@@ -156,6 +185,8 @@ make install                       # builds build/AutoPathingFTC.app and copies 
    - **⚡ Send to TeamCode** (macOS app) writes `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/<ClassName>.java`
    - **⬇ Save .java File** or **📋 Copy Code** works in any browser
 5. **Deploy.** Build and run from Android Studio, select `<ClassName> (Visual Planner)` on the Driver Hub, and keep the robot still for about 1 s during INIT so the Pinpoint IMU can calibrate.
+6. **TeleOp.** In **🤖 3D Robot Config**, match each motor's hub/port/name to your Robot Controller config, place your start spot and shooting spots on the arena map, then export. Copy [`teamcode/PoseStorage.java`](teamcode/PoseStorage.java) into `TeamCode` once.
+7. **Calibrate odometry.** Run [`DirekOdoCalibrate`](teamcode/DirekOdoCalibrate.java) → **A**, enter the pod offsets in **3D Robot Config → ODO**, and re-export your OpModes.
 
 **Input → Output**
 
@@ -210,6 +241,9 @@ private static final String BACK_LEFT_NAME   = "motor4";
 
 // Pod directions + sign multipliers: verify with the gamepad X/Y/B toggles, then hardcode
 odo.setEncoderDirections(EncoderDirection.FORWARD, EncoderDirection.REVERSED);
+// Pod offsets (mm) from the turning center: X pod left (+) / right (-), Y pod forward (+) / back (-)
+// Measure with DirekOdoCalibrate, then set them in 3D Robot Config → ODO
+odo.setOffsets(X_POD_OFFSET_MM, Y_POD_OFFSET_MM, DistanceUnit.MM);
 private double forwardSign = -1.0, strafeSign = 1.0, turnSign = 1.0;
 ```
 
@@ -237,7 +271,10 @@ autopathing-ftc/
 ├── teamcode/
 │   ├── DirekAutoPath.java           # Reference follower: verified on hardware (STOP_AND_WAIT path)
 │   ├── DirekAutoPathV2.java         # Experimental: full-speed PASS_THROUGH cruise mode
-│   └── DirekFourButtonMacros.java   # TeleOp 4-button (A/B/X/Y) multi-dot macro follower
+│   ├── DirekFourButtonMacros.java   # TeleOp 4-button (A/B/X/Y) multi-dot macro follower
+│   ├── DirekTeleOp5.java            # Generated driver TeleOp (drive, shooter, intake, L2/R3 auto-drive, L3 wall fix)
+│   ├── DirekOdoCalibrate.java       # Pinpoint pod-offset / heading / push-test calibration tool
+│   └── PoseStorage.java             # Shares the end-of-Auto pose with TeleOp (needed by generated OpModes)
 ├── assets/
 │   └── fonts/                    # Source WOFF2 fonts (embedded in index.html) + OFL licenses
 ├── scripts/
@@ -256,8 +293,11 @@ autopathing-ftc/
 
 ## Roadmap
 
+- [x] **Remember the setup:** arena, start spot, shooting spots and robot config are auto-saved between launches.
+- [x] **Full-field mode:** 144″ season field replica with absolute start poses and a robot-footprint collision check.
 - [ ] **Path files:** Save and load paths as JSON, with undo/redo, so routines can be versioned and shared between team members.
-- [ ] **Full-field mode:** A 144″ field with the season's field image overlay, absolute starting poses, and one-click red/blue alliance mirroring.
+- [ ] **Alliance mirroring:** One-click red/blue mirroring of paths, start spots and shooting spots.
+- [ ] **Camera relocalization:** Correct odometry drift automatically from AprilTags.
 - [ ] **Smoother motion:** Trapezoidal velocity profiling and Bézier/spline segments with heading interpolation, plus live telemetry playback overlaid on the planned path (via FTC Dashboard).
 
 ---
